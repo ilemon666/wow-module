@@ -1,13 +1,14 @@
-// user.wow.js v1.0.0
+// user.wow.js v1.0.1
 // 影片目录 + 点播：目录来自你自己的服务，点播走云端转存。
 // 服务地址不在文件里写死，装好后在模块设置里的“服务地址”自己填一次
 // （你的 Worker 地址）；填好打开一次列表，地址就记住了，详情页直接用。
-// v1.0.0（2026-12-05）：按 Watch v1.4.3 改，两个分区：
-//  - 单人（solo）：恰好 1 位模特的影片。
-//  - 女女（girl-girl）：2+ 位模特、全在女性名单内的影片。
-//  boy-girl 不进目录（女性名单在 Worker 的 KV wow:roster，名单外的模特
-//  一律 hold，不猜性别）。目录 = Thronly 最新列表 + 官方 whats-new。
-//  影片专属，没有写真。详情只看，点播放才下载（Watch v1.3.0 框架）。
+// v1.0.1（2026-12-05）：四个分区（按 Watch v1.4.3 改）：
+//  - WowGirls：单人 + 女女合并（2020-01-01 起，boy-girl 不进）。
+//  - Sensual Love：女女专场（2022 起）。
+//  - UltraFilms：全站（包括 boy-girl / FFM，kind 在详情里区分）。
+//  - Angels Love：FFM 专场（2 女 + 1 男）。
+//  数据只含 2020 年至今。影片专属，没有写真。详情只看，点播放才下载
+//  （Watch v1.3.0 框架）。
 //  - loadResource 只认自家编号（wow:）：Rex 开详情页会问遍所有已装流模块，
 //    别家链接进来直接拒，不问 Worker、不触发任何下载。
 //  - 详情页只调 /scene + /stream?peek=1（只读，只查库）；ready 才挂 videoUrl。
@@ -19,7 +20,7 @@
 var WidgetMetadata = {
   id: "user.wow",
   title: "Wow",
-  version: "1.0.0",
+  version: "1.0.1",
   requiredVersion: "0.0.7",
   description: "影片目录 + 点播",
   globalParams: [
@@ -27,7 +28,7 @@ var WidgetMetadata = {
   ],
   modules: [
     {
-      id: "solo", title: "单人", functionName: "loadSolo", cacheDuration: 21600,
+      id: "wowgirls", title: "WowGirls", functionName: "loadWowGirls", cacheDuration: 21600,
       params: [
         { name: "page", title: "页码", type: "page" },
         { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
@@ -39,19 +40,11 @@ var WidgetMetadata = {
           { title: "2022", value: "2022" },
           { title: "2021", value: "2021" },
           { title: "2020", value: "2020" },
-          { title: "2019", value: "2019" },
-          { title: "2018", value: "2018" },
-          { title: "2017", value: "2017" },
-          { title: "2016", value: "2016" },
-          { title: "2015", value: "2015" },
-          { title: "2014", value: "2014" },
-          { title: "2013", value: "2013" },
-          { title: "2012", value: "2012" },
         ] },
       ],
     },
     {
-      id: "girl_girl", title: "女女", functionName: "loadGirlGirl", cacheDuration: 21600,
+      id: "sensual_love", title: "Sensual Love", functionName: "loadSensualLove", cacheDuration: 21600,
       params: [
         { name: "page", title: "页码", type: "page" },
         { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
@@ -63,14 +56,38 @@ var WidgetMetadata = {
           { title: "2022", value: "2022" },
           { title: "2021", value: "2021" },
           { title: "2020", value: "2020" },
-          { title: "2019", value: "2019" },
-          { title: "2018", value: "2018" },
-          { title: "2017", value: "2017" },
-          { title: "2016", value: "2016" },
-          { title: "2015", value: "2015" },
-          { title: "2014", value: "2014" },
-          { title: "2013", value: "2013" },
-          { title: "2012", value: "2012" },
+        ] },
+      ],
+    },
+    {
+      id: "ultrafilms", title: "UltraFilms", functionName: "loadUltraFilms", cacheDuration: 21600,
+      params: [
+        { name: "page", title: "页码", type: "page" },
+        { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
+          { title: "最新", value: "latest" },
+          { title: "2026", value: "2026" },
+          { title: "2025", value: "2025" },
+          { title: "2024", value: "2024" },
+          { title: "2023", value: "2023" },
+          { title: "2022", value: "2022" },
+          { title: "2021", value: "2021" },
+          { title: "2020", value: "2020" },
+        ] },
+      ],
+    },
+    {
+      id: "angels_love", title: "Angels Love", functionName: "loadAngelsLove", cacheDuration: 21600,
+      params: [
+        { name: "page", title: "页码", type: "page" },
+        { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
+          { title: "最新", value: "latest" },
+          { title: "2026", value: "2026" },
+          { title: "2025", value: "2025" },
+          { title: "2024", value: "2024" },
+          { title: "2023", value: "2023" },
+          { title: "2022", value: "2022" },
+          { title: "2021", value: "2021" },
+          { title: "2020", value: "2020" },
         ] },
       ],
     },
@@ -126,8 +143,8 @@ async function getJson(url) {
   return d;
 }
 
-// 2 个分区共用一个加载器，只换 section；各模块的 functionName 不同，
-// 客户端才会把它们当成 2 个单独的行显示。不要把分区做成 enumeration
+// 4 个分区共用一个加载器，只换 section；各模块的 functionName 不同，
+// 客户端才会把它们当成 4 个单独的行显示。不要把分区做成 enumeration
 // 参数，客户端不会把下拉显示成单独的栏。
 async function loadSection(params, section) {
   var b = base(params);
@@ -142,12 +159,20 @@ async function loadSection(params, section) {
   return d.items.map(toItem);
 }
 
-async function loadSolo(params) {
-  return loadSection(params, "solo");
+async function loadWowGirls(params) {
+  return loadSection(params, "wowgirls");
 }
 
-async function loadGirlGirl(params) {
-  return loadSection(params, "girl-girl");
+async function loadSensualLove(params) {
+  return loadSection(params, "sensual-love");
+}
+
+async function loadUltraFilms(params) {
+  return loadSection(params, "ultrafilms");
+}
+
+async function loadAngelsLove(params) {
+  return loadSection(params, "angels-love");
 }
 
 // 失败占位卡：/stream 没给流的时候，不留空白“未加载到相关资源”，
@@ -232,7 +257,7 @@ async function loadDetail(link) {
   // loadDetail 只收到 link 字符串；服务地址从模块设置里读不到，这里先从缓存里取
   // （打开一次列表时存的）；取不到就提示先打开列表。
   var b = Widget.storage.get("serviceBase") || "";
-  if (!b) throw new Error("先打开一次单人或女女列表（服务地址存在模块设置里），再点详情");
+  if (!b) throw new Error("先打开一次 WowGirls 或任一分区列表（服务地址存在模块设置里），再点详情");
   b = b.replace(/\/+$/, "");
   // 诊断卡点进来：直接显示健康卡，不走 /scene。
   if (link === "diag:health") {
