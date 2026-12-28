@@ -17,7 +17,7 @@
 var WidgetMetadata = {
   id: "user.wow",
   title: "Wow",
-  version: "1.0.2",
+  version: "1.0.3",
   requiredVersion: "0.0.7",
   description: "影片目录 + 点播",
   globalParams: [
@@ -137,10 +137,13 @@ function statusCard(s) {
 function detailHint(s) {
   var st = String((s && s.status) || "");
   if (st === "downloading") {
-    return "状态：正在转存云端，打开本页时已开始。\n下一步：约 2–5 分钟后重新打开本页就播。";
+    return "状态：正在转存云端。\n下一步：约 2–5 分钟后点播放就播。";
+  }
+  if (s && (s.code === "NO_MAGNET" || s.code === "PIKPAK_STUB" || s.code === "MAGNET_READY")) {
+    return statusCard(s);
   }
   if (st === "not_started") {
-    return "状态：还没开始转存。\n下一步：打开本页时已开始转存，约 2–5 分钟后重新打开本页就播。";
+    return "状态：还没转存。\n下一步：点播放开始转存，缓存命中秒播，未缓存约 2–5 分钟。";
   }
   return statusCard(s);
 }
